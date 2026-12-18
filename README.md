@@ -85,7 +85,13 @@ What this leaves out: the likely bigger cost is that lower ratings reduce *new-c
 
 The Streamlit app has six tabs: Overview, Delays vs reviews, Repeat purchases, Sellers & regions, Cohort retention, and Data quality. Each chart title states its finding, computed from the data. The app reads only small parquet files in `app/data/`, so it needs no database.
 
-<!-- Screenshots: add docs/images/dashboard_overview.png and docs/images/dashboard_reviews.png here -->
+**Overview:** KPI tiles, the key findings, and monthly trends showing the late-delivery spikes.
+
+![Dashboard overview tab: KPI tiles, key findings, monthly orders and monthly late rate](docs/images/dashboard_overview.png)
+
+**Delays vs reviews:** average rating and share of 1–2 star reviews by delay bucket, plus the labelled cost estimate.
+
+![Dashboard delays vs reviews tab: review score and negative-review share by delay bucket](docs/images/dashboard_reviews.png)
 
 ## Architecture
 
