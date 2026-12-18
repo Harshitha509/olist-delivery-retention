@@ -13,8 +13,8 @@ What late deliveries do hurt is reviews, and by a lot. On a marketplace, reviews
 - Only 6.8% of orders arrive late, but those orders average 2.27 stars compared with 4.29 for on-time ones. The gap is 2.0 stars (95% CI 1.98 to 2.06), and it shows up in all 21 states with enough reviews, so it isn't a regional thing.
 - 62.4% of late orders get a 1 or 2 star review. For on-time orders it's 9.3%.
 - Lateness comes in bursts. In a typical month about 4.5% of orders are late. In Nov 2017 (Black Friday) it was 12.4%, in Feb 2018 14.1%, and in Mar 2018 19.0%.
-- 20 sellers are late significantly more often than average. They ship 8.6% of orders but cause 15.2% of the late ones.
-- Repeat purchase is around 2% no matter what (2.0% after an on-time first order vs 1.6% after a late one). That difference is borderline. The one clear case is orders 15+ days late, where people really do come back less.
+- 20 sellers are late significantly more often than average. They handle 8.6% of deliveries but cause 15.2% of the late ones.
+- Repeat purchase is around 2% no matter what (2.0% after an on-time first order vs 1.6% after a late one). That difference is borderline. The one clear case is orders 15+ days late, where repeat buying drops to about 1%, though that's based on only 10 repeat customers.
 
 ## Recommendation
 
