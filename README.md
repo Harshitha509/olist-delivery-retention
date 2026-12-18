@@ -81,9 +81,9 @@ What this leaves out: the likely bigger cost is that lower ratings reduce *new-c
 
 ## Dashboard
 
-**Live app:** _link added after deployment_
+**Live dashboard:** [olist-delivery-insights.streamlit.app](https://olist-delivery-insights.streamlit.app/)
 
-The Streamlit app has six tabs: Overview, Delays vs reviews, Repeat purchases, Sellers & regions, Cohort retention, and Data quality. Each chart title states its finding, computed from the data. The app reads only small parquet files in `app/data/`, so it needs no database.
+The Streamlit dashboard has six tabs: Overview, Delays vs reviews, Repeat purchases, Sellers & regions, Cohort retention, and Data quality. Each chart title states its finding, computed from the data. The dashboard reads only small parquet files in `app/data/`, so it needs no database.
 
 **Overview:** KPI tiles, the key findings, and monthly trends showing the late-delivery spikes.
 
@@ -114,7 +114,7 @@ flowchart LR
 - **Orchestration.** Dagster treats every table as an asset, and through `dagster-dbt` every dbt model becomes an asset and every dbt test an asset check. I chose Dagster over Airflow because it runs natively on Windows and because its asset graph doubles as documentation.
 - **One command.** `python run_pipeline.py` runs the same graph without the UI. On my laptop the full pipeline (1,550,922 raw rows, dbt build with all tests, analysis and export) takes **48.9 seconds**.
 
-![Dagster asset graph: ingestion → staging → intermediate → marts → analysis → app](docs/images/dagster_marts.png)
+![Dagster asset graph: ingestion → staging → intermediate → marts → analysis → dashboard data export](docs/images/dagster_marts.png)
 
 ## Data model
 
