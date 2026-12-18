@@ -13,12 +13,21 @@ models:
     staging:
       +materialized: view
       +schema: staging
+      +meta:
+        dagster:
+          group: staging   # asset group in the Dagster UI
     intermediate:
       +materialized: view
       +schema: intermediate
+      +meta:
+        dagster:
+          group: intermediate   # asset group in the Dagster UI
     marts:
       +materialized: table
       +schema: marts
+      +meta:
+        dagster:
+          group: marts   # asset group in the Dagster UI
 
 data_tests:
   olist:
