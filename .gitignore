@@ -1,0 +1,35 @@
+# --- data & warehouse (never commit) ---
+data/raw/
+warehouse/
+*.duckdb
+*.duckdb.wal
+
+# --- python ---
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# --- dbt ---
+dbt_project/target/
+dbt_project/logs/
+dbt_project/dbt_packages/
+logs/
+
+# --- dagster local state ---
+.dagster/
+tmp*/
+
+# --- secrets & local config ---
+.env
+kaggle.json
+.claude/settings.local.json
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+CLAUDE.md
