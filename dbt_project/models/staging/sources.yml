@@ -1,0 +1,29 @@
+version: 2
+
+sources:
+  - name: raw
+    description: >
+      Untouched copies of the nine Olist CSV files from Kaggle
+      (olistbr/brazilian-ecommerce), loaded by ingestion/load_raw.py.
+      Every column is text; typing happens in the staging models.
+      Each table also has `_source_file` and `_loaded_at` audit columns.
+    schema: raw
+    tables:
+      - name: orders
+        description: One row per order, with status and the lifecycle timestamps (purchase, approval, carrier hand-off, delivery, estimate).
+      - name: order_items
+        description: One row per item within an order. An order with three units of a product has three rows.
+      - name: order_payments
+        description: One row per payment used on an order. Orders paid with several methods (e.g. card + voucher) have several rows.
+      - name: order_reviews
+        description: Customer satisfaction surveys sent after delivery or after the estimated delivery date.
+      - name: customers
+        description: One row per (customer, order). customer_id is order-specific; customer_unique_id identifies the real person.
+      - name: sellers
+        description: Marketplace sellers that fulfil orders.
+      - name: products
+        description: Product catalogue with category (in Portuguese) and physical dimensions.
+      - name: product_category_name_translation
+        description: Lookup from Portuguese category names to English.
+      - name: geolocation
+        description: Brazilian zip code prefixes with latitude/longitude. Many rows per prefix; not unique.
