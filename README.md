@@ -1,6 +1,6 @@
 # Olist Delivery & Retention Analytics
 
-**An end-to-end analytics pipeline (DuckDB · dbt · Dagster · Streamlit) that measures what late deliveries cost a Brazilian marketplace. The damage shows up clearly in review scores and only weakly in repeat purchases.**
+Late deliveries don't really drive churn on Olist. They wreck reviews. This is an end-to-end pipeline and analysis of ~100K orders that shows where the late orders come from and what I'd fix first.
 
 ---
 
@@ -200,13 +200,20 @@ python -m pytest tests
 
 To run only the dashboard (no pipeline): `pip install -r app/requirements.txt`, then `streamlit run app/streamlit_app.py`. It works from the committed parquet files alone.
 
+## What I learned
+
+- **My first hypothesis was wrong.** I expected late deliveries to explain why customers don't return. Repeat purchase is about 2% for everyone, so delivery isn't the main problem there. The real damage shows up in reviews, which I only found because I kept both questions in the analysis.
+- **"Repeat customer" is harder to define than it sounds.** 897 of the "second orders" were placed the same day as the first one, which means split baskets rather than loyalty. Counting them would have made repeat buying look about 40% higher than it is.
+- **One comparison is rarely enough.** Late orders could have just been concentrated in states that review harshly. Comparing late and on-time orders within each state ruled that out.
+- **Writing numbers by hand is risky.** I generated every chart title from the data. One title I'd written myself said all the confidence intervals overlapped, and the generated version showed that wasn't true.
+- **The source data had real problems.** The tests flagged 10 of them, including 547 orders with more than one review. Each one needed a rule for how to handle it, and those rules are now written down in `docs/data_quality.md`.
+
 ## What I'd do next
 
-- **Model the repeat question properly.** Use a logistic regression with controls (state, category, order value, first-order month) instead of a two-group comparison, to see whether the borderline effect survives.
-- **Measure the conversion cost of ratings.** Join to traffic and listing-view data, if available, to estimate how a lower rating reduces sales. That is the cost this project could only name.
-- **Fix the delivery estimate itself.** 88,644 of 96,470 delivered orders arrive early, which means promised dates are heavily padded. A better ETA model could both shorten promises and cut lateness during spikes like March 2018.
-- **Run an intervention test on the 20 flagged sellers** (for example, earlier carrier pick-up), measuring the change in late rate and reviews against similar sellers.
-- **Production hardening:** incremental (partitioned) loads instead of full rebuilds, a CI job that runs `dbt build` and `pytest` on every pull request, and alerts when a warning count jumps.
+- **Test later delivery estimates during peak weeks** as an A/B test in one region, watching checkout conversion as a guardrail.
+- **Forecast weekly order volume** so carrier capacity can be booked before Black Friday and the Feb–Mar rush instead of after.
+- **Look properly at retention.** At around 2% repeat purchase, Olist's bigger problem isn't delivery. I'd look at product categories, first-order experience and whether there's any reason to come back at all.
+- **Make the pipeline incremental.** It rebuilds everything in under a minute today, which is fine for a static dataset. With live data I'd schedule the Dagster job with daily partitions and load only new orders.
 
 ## Tech stack
 
