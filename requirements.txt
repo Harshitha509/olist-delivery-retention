@@ -1,0 +1,25 @@
+# Full development dependencies for the pipeline, analysis and dashboard.
+# The deployed Streamlit app uses the slimmer app/requirements.txt instead.
+
+# warehouse
+duckdb==2.0.1
+
+# transformations + tests
+dbt-core==1.12.8
+dbt-duckdb==1.12.0
+
+# orchestration
+dagster==1.13.34
+dagster-webserver==1.13.34
+dagster-dbt==0.29.34
+
+# analysis
+pandas==3.1.2
+pyarrow==26.0.1
+
+# dashboard
+streamlit==1.68.0
+plotly==7.2.0
+
+# python tests
+pytest==9.2.0
