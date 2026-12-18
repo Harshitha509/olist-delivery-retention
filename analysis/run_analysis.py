@@ -97,6 +97,15 @@ def flagged_rows_for_test(con, audit_table: str) -> int:
     return query_one(con, f"select count(*) from audit.{audit_table}")[0]
 
 
+def distinct_values_flagged(con, audit_table: str) -> int:
+    """Distinct failing values behind a test: one row per value in the audit table.
+
+    For one_review_per_order this is the number of ORDERS with more than one
+    review (rows_flagged counts the review rows behind them).
+    """
+    return query_one(con, f"select count(*) from audit.{audit_table}")[0]
+
+
 def data_quality_summary(con, target_dir: Path = DBT_TARGET) -> dict:
     """dbt test results from the latest build, with true flagged-row counts."""
     run_results = json.loads((target_dir / "run_results.json").read_text(encoding="utf-8"))
@@ -111,6 +120,7 @@ def data_quality_summary(con, target_dir: Path = DBT_TARGET) -> dict:
         flagged[node["name"]] = {
             "severity": node["config"]["severity"].lower(),
             "rows_flagged": flagged_rows_for_test(con, node["alias"]),
+            "distinct_values_flagged": distinct_values_flagged(con, node["alias"]),
         }
     return {
         "tests_run": len(tests),
@@ -331,6 +341,40 @@ def repeat_by_bucket(con) -> list[dict]:
     return [{"delay_bucket": r["delay_bucket"], **rate_with_ci(int(r["k"]), int(r["n"]))} for r in rows]
 
 
+def repeat_definition_check(con) -> dict:
+    """Why same-day second orders are not counted as repeat purchases.
+
+    Compares customers with ANY second order against the same count with
+    same-day second orders removed (those are split baskets, not return visits).
+    """
+    any_second, same_day = query_one(con, """
+        with numbered as (
+            select customer_unique_id, purchased_at, customer_order_number
+            from marts.fct_orders
+        )
+        select
+            count(*),
+            count(*) filter (where cast(second.purchased_at as date) = cast(first.purchased_at as date))
+        from numbered as first
+        inner join numbered as second
+            on first.customer_unique_id = second.customer_unique_id
+           and first.customer_order_number = 1
+           and second.customer_order_number = 2
+    """)
+    without_same_day = any_second - same_day
+    repeaters = query_one(con, "select count(*) filter (where has_repeat_purchase) from marts.dim_customers")[0]
+    return {
+        "customers_with_any_second_order": any_second,
+        "second_order_on_same_day": same_day,
+        "customers_without_same_day_second_order": without_same_day,
+        "naive_count_higher_by": rounded(any_second / without_same_day - 1),
+        "repeat_customers_full_definition": repeaters,
+        "note": "Counting same-day second orders (split baskets) would overstate repeat buying by "
+                "naive_count_higher_by. The full definition also drops canceled/unavailable orders and "
+                "orders after the analysis end date.",
+    }
+
+
 def repeat_analysis(con) -> dict:
     """SECONDARY outcome: does a late first order make customers less likely to return?"""
     overall_n, overall_rep = query_one(con, """
@@ -343,6 +387,7 @@ def repeat_analysis(con) -> dict:
         "within_180_days": repeat_comparison(con, "180d"),
         "all_time": repeat_comparison(con, "all_time"),
         "by_first_order_delay_bucket_180d": repeat_by_bucket(con),
+        "definition_check": repeat_definition_check(con),
         "note": "Customers whose first order was delivered. '180d' compares only customers observed for "
                 ">= 180 days (fair, equal window) and is the main measure; 'all_time' favours early customers. "
                 "Repeat = valid order on a later calendar day, up to the analysis end date.",

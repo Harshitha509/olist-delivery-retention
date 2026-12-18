@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-18T15:49:01+00:00",
+  "generated_at": "2026-12-18T16:56:31+00:00",
   "headline": [
     "6.8% of delivered orders arrived after the promised date (6,534 of 96,470).",
     "Late orders average 2.27 stars vs 4.29 for on-time orders: 2.02 fewer stars (95% CI 1.98 to 2.06).",
@@ -48,43 +48,53 @@
     "flagged_tests": {
       "payment_installments_at_least_one": {
         "severity": "warn",
-        "rows_flagged": 2
+        "rows_flagged": 2,
+        "distinct_values_flagged": 2
       },
       "payment_type_is_known": {
         "severity": "warn",
-        "rows_flagged": 3
+        "rows_flagged": 3,
+        "distinct_values_flagged": 1
       },
       "geolocation_inside_brazil": {
         "severity": "warn",
-        "rows_flagged": 42
+        "rows_flagged": 42,
+        "distinct_values_flagged": 42
       },
       "one_review_per_order": {
         "severity": "warn",
-        "rows_flagged": 1098
+        "rows_flagged": 1098,
+        "distinct_values_flagged": 547
       },
       "review_id_is_unique": {
         "severity": "warn",
-        "rows_flagged": 1603
+        "rows_flagged": 1603,
+        "distinct_values_flagged": 789
       },
       "customer_delivery_not_before_carrier_handoff": {
         "severity": "warn",
-        "rows_flagged": 23
+        "rows_flagged": 23,
+        "distinct_values_flagged": 23
       },
       "carrier_handoff_not_before_purchase": {
         "severity": "warn",
-        "rows_flagged": 166
+        "rows_flagged": 166,
+        "distinct_values_flagged": 166
       },
       "delivered_orders_have_delivery_date": {
         "severity": "warn",
-        "rows_flagged": 8
+        "rows_flagged": 8,
+        "distinct_values_flagged": 8
       },
       "undelivered_orders_have_no_delivery_date": {
         "severity": "warn",
-        "rows_flagged": 6
+        "rows_flagged": 6,
+        "distinct_values_flagged": 6
       },
       "product_category_has_translation": {
         "severity": "warn",
-        "rows_flagged": 13
+        "rows_flagged": 13,
+        "distinct_values_flagged": 13
       }
     }
   },
@@ -356,6 +366,14 @@
         ]
       }
     ],
+    "definition_check": {
+      "customers_with_any_second_order": 2997,
+      "second_order_on_same_day": 897,
+      "customers_without_same_day_second_order": 2100,
+      "naive_count_higher_by": 0.4271,
+      "repeat_customers_full_definition": 2093,
+      "note": "Counting same-day second orders (split baskets) would overstate repeat buying by naive_count_higher_by. The full definition also drops canceled/unavailable orders and orders after the analysis end date."
+    },
     "note": "Customers whose first order was delivered. '180d' compares only customers observed for >= 180 days (fair, equal window) and is the main measure; 'all_time' favours early customers. Repeat = valid order on a later calendar day, up to the analysis end date."
   },
   "sellers": {
