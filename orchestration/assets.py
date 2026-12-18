@@ -71,6 +71,7 @@ ANALYSIS_INPUTS = [
     "mart_seller_delays",
     "mart_state_delays",
     "mart_monthly_cohorts",
+    "mart_monthly_delivery",
 ]
 
 

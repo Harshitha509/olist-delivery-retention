@@ -405,3 +405,34 @@ models:
         description: Cohort customers with a valid purchase in this month.
       - name: retention_rate
         description: active_customers / cohort_size (0–1).
+
+  - name: mart_monthly_delivery
+    description: >
+      One row per purchase month up to the analysis end date. Order volume,
+      late rate and review score over time. Late rate uses delivered orders;
+      late_rate is null in months with no deliveries. Early months (2016) and
+      the most recent months have few or not-yet-delivered orders — read the
+      counts alongside the rates.
+    data_tests:
+      - dbt_utils.expression_is_true:
+          name: monthly_counts_consistent
+          arguments:
+            expression: "late_orders <= delivered_orders and delivered_orders <= orders"
+    columns:
+      - name: purchase_month
+        description: First day of the purchase month. Primary key.
+        data_tests: [unique, not_null]
+      - name: orders
+        description: All orders placed in the month.
+      - name: valid_orders
+        description: Orders that were not canceled or unavailable.
+      - name: delivered_orders
+        description: Orders delivered with a recorded delivery date.
+      - name: late_orders
+        description: Delivered orders that arrived after the promised date.
+      - name: late_rate
+        description: late_orders / delivered_orders (0–1).
+      - name: avg_review_score
+        description: Mean review score of delivered orders placed in the month.
+      - name: valid_order_value
+        description: Sum of order value (items + freight) of valid orders, BRL.
