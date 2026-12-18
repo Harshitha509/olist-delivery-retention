@@ -1,0 +1,28 @@
+name: olist
+version: "1.0.0"
+profile: olist
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+
+clean-targets: ["target", "dbt_packages"]
+
+models:
+  olist:
+    staging:
+      +materialized: view
+      +schema: staging
+    intermediate:
+      +materialized: view
+      +schema: intermediate
+    marts:
+      +materialized: table
+      +schema: marts
+
+data_tests:
+  olist:
+    # Keep every failing row in the `audit` schema so data-quality issues can be
+    # counted and shown in the dashboard, not just printed in the log.
+    +store_failures: true
+    +schema: audit

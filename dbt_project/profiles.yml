@@ -1,0 +1,9 @@
+# Local DuckDB profile. The path is relative to this folder, so run dbt from
+# inside dbt_project/ (dbt reads profiles.yml from the current folder first).
+olist:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: ../warehouse/olist.duckdb
+      threads: 4
