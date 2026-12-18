@@ -26,3 +26,10 @@ data_tests:
     # counted and shown in the dashboard, not just printed in the log.
     +store_failures: true
     +schema: audit
+
+vars:
+  # Last day with complete data. The source runs to 2018-10-17, but Sept and
+  # Oct 2018 hold only 20 orders between them (a near-empty tail). Repeat
+  # purchase windows and cohorts stop here so recent customers are not judged
+  # on months where almost no orders were recorded.
+  analysis_end_date: "2018-08-31"

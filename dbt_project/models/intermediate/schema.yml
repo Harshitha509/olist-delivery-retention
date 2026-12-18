@@ -1,0 +1,184 @@
+version: 2
+
+# Intermediate layer: joins, aggregations and the business rules that the
+# marts depend on (delay definition, review de-duplication, valid purchases).
+# Materialised as views: they are building blocks, not query targets.
+
+models:
+  - name: int_order_delivery
+    description: >
+      One row per order with delivery timing. `delay_days` is the actual
+      delivery date minus the promised (estimated) delivery date, in calendar
+      days: positive = late, 0 = arrived on the promised day, negative = early.
+      Only orders with status 'delivered' and a recorded delivery date get a
+      delay; all other orders have nulls in the delay columns.
+    data_tests:
+      - dbt_utils.equal_rowcount:
+          arguments:
+            compare_model: ref('stg_orders')
+    columns:
+      - name: order_id
+        description: Primary key.
+        data_tests: [unique, not_null]
+      - name: order_status
+        description: Source order status.
+      - name: purchased_at
+        description: Purchase timestamp.
+      - name: delivered_to_customer_at
+        description: Delivery timestamp. Null if not delivered.
+      - name: estimated_delivery_date
+        description: Promised delivery date; the benchmark for late.
+      - name: is_delivered
+        description: True when the order has status 'delivered' AND a delivery date. Defines which orders can be measured for lateness.
+        data_tests: [not_null]
+      - name: delivery_days
+        description: Calendar days from purchase to delivery. Null if not delivered.
+      - name: delay_days
+        description: Delivery date minus estimated delivery date, in calendar days. Positive means late.
+      - name: is_late
+        description: True when delay_days > 0. Null for orders that were not delivered.
+      - name: delay_bucket
+        description: "Delay grouped for reporting: early, on time, 1-3 days late, 4-7 days late, 8-14 days late, 15+ days late."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["early", "on time", "1-3 days late", "4-7 days late", "8-14 days late", "15+ days late"]
+      - name: delay_bucket_order
+        description: Sort key for delay_bucket (1 = early ... 6 = 15+ days late).
+
+  - name: int_order_reviews
+    description: >
+      Exactly one review per reviewed order. Where the source has several
+      reviews for an order (547 orders), the most recently answered one is
+      kept; ties are broken by creation time, then review_id.
+    columns:
+      - name: order_id
+        description: Primary key. Foreign key to stg_orders.
+        data_tests: [unique, not_null]
+      - name: review_id
+        description: The review that was kept.
+      - name: review_score
+        description: Star rating 1–5 of the kept review.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5]
+                quote: false
+      - name: has_comment
+        description: True if the customer wrote a free-text comment.
+      - name: review_created_at
+        description: When the kept survey was sent.
+      - name: review_answered_at
+        description: When the kept survey was answered. Used to pick the most recent review.
+      - name: reviews_for_order
+        description: How many reviews the source had for this order (1 for almost all orders).
+
+  - name: int_order_items_summary
+    description: >
+      One row per order that has items (98,666 of 99,441; the rest are mostly
+      canceled or unavailable). Item counts, value, freight and the primary
+      seller and category (highest item value in the order).
+    columns:
+      - name: order_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_orders')
+                field: order_id
+      - name: item_count
+        description: Number of item rows (units) in the order.
+      - name: product_count
+        description: Number of distinct products.
+      - name: seller_count
+        description: Number of distinct sellers. Greater than 1 for 1,278 orders.
+      - name: items_value
+        description: Sum of item prices in BRL, excluding freight.
+      - name: freight_value
+        description: Sum of freight charged in BRL.
+      - name: primary_seller_id
+        description: Seller with the highest item value in the order (ties broken by seller_id).
+        data_tests: [not_null]
+      - name: primary_product_category
+        description: English category of the most expensive item; Portuguese name if untranslated; null if the product has no category.
+
+  - name: int_order_payments_summary
+    description: One row per order with payments. Total paid, number of payment rows and the main payment method.
+    columns:
+      - name: order_id
+        description: Primary key.
+        data_tests: [unique, not_null]
+      - name: payment_total
+        description: Sum of all payment rows for the order, in BRL. Can differ slightly from items + freight (e.g. instalment interest, vouchers).
+      - name: payment_count
+        description: Number of payment rows.
+      - name: primary_payment_type
+        description: Payment type with the largest amount on the order.
+      - name: max_installments
+        description: Highest number of instalments used on the order.
+
+  - name: int_customer_orders
+    description: >
+      Bridges every order to the real customer (customer_unique_id) and numbers
+      each customer's orders by purchase time. Also defines a valid purchase:
+      any order not canceled or unavailable.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [customer_unique_id, customer_order_number]
+    columns:
+      - name: order_id
+        description: Primary key.
+        data_tests: [unique, not_null]
+      - name: customer_unique_id
+        description: The real customer.
+        data_tests: [not_null]
+      - name: customer_state
+        description: Customer's state on this order.
+      - name: customer_city
+        description: Customer's city on this order.
+      - name: purchased_at
+        description: Purchase timestamp.
+      - name: is_valid_purchase
+        description: False for canceled and unavailable orders, which never reached the customer.
+      - name: customer_order_number
+        description: 1 for the customer's first order, 2 for the second, and so on (ties broken by order_id).
+
+  - name: int_seller_orders
+    description: >
+      One row per (order, seller). Delivery dates exist only per order, so in
+      multi-seller orders every seller shares the order's delay. Base for all
+      seller and seller-state delay metrics.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [order_id, seller_id]
+    columns:
+      - name: order_id
+        description: Foreign key to stg_orders.
+        data_tests: [not_null]
+      - name: seller_id
+        description: Foreign key to stg_sellers.
+        data_tests: [not_null]
+      - name: item_count
+        description: Items this seller shipped in this order.
+      - name: items_value
+        description: Value of this seller's items in the order, BRL.
+      - name: order_status
+        description: Order-level status.
+      - name: purchased_at
+        description: Order purchase timestamp.
+      - name: is_delivered
+        description: Order-level delivered flag (see int_order_delivery).
+      - name: delay_days
+        description: Order-level delay in days.
+      - name: delivery_days
+        description: Order-level days from purchase to delivery.
+      - name: delay_bucket
+        description: Order-level delay bucket.
+      - name: is_late
+        description: Order-level late flag.
+      - name: review_score
+        description: Order-level review score (kept review).
