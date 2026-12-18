@@ -1,0 +1,6 @@
+# Minimal dependencies for the deployed dashboard (Streamlit Community Cloud).
+# The app reads only app/data/*.parquet - no warehouse, dbt or Dagster needed.
+streamlit==1.68.0
+plotly==7.2.0
+pandas==3.1.2
+pyarrow==26.0.1

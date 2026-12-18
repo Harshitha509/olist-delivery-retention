@@ -1,0 +1,7 @@
+# Light theme only: the chart colours were validated against a white surface.
+[theme]
+base = "light"
+primaryColor = "#257de0"
+
+[browser]
+gatherUsageStats = false
