@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-18T15:27:31+00:00",
+  "generated_at": "2026-12-18T15:49:01+00:00",
   "headline": [
     "6.8% of delivered orders arrived after the promised date (6,534 of 96,470).",
     "Late orders average 2.27 stars vs 4.29 for on-time orders: 2.02 fewer stars (95% CI 1.98 to 2.06).",
@@ -39,17 +39,13 @@
     "last_order_date": "2018-10-17"
   },
   "data_quality": {
-    "tests_run": 113,
-    "tests_passed": 103,
+    "tests_run": 116,
+    "tests_passed": 106,
     "tests_warned": 10,
     "tests_failed": 0,
     "rows_flagged_total": 2964,
     "rows_flagged_note": "Summed across tests; one row can fail more than one test. Details in docs/data_quality.md.",
     "flagged_tests": {
-      "geolocation_inside_brazil": {
-        "severity": "warn",
-        "rows_flagged": 42
-      },
       "payment_installments_at_least_one": {
         "severity": "warn",
         "rows_flagged": 2
@@ -57,6 +53,10 @@
       "payment_type_is_known": {
         "severity": "warn",
         "rows_flagged": 3
+      },
+      "geolocation_inside_brazil": {
+        "severity": "warn",
+        "rows_flagged": 42
       },
       "one_review_per_order": {
         "severity": "warn",
@@ -66,10 +66,6 @@
         "severity": "warn",
         "rows_flagged": 1603
       },
-      "delivered_orders_have_delivery_date": {
-        "severity": "warn",
-        "rows_flagged": 8
-      },
       "customer_delivery_not_before_carrier_handoff": {
         "severity": "warn",
         "rows_flagged": 23
@@ -77,6 +73,10 @@
       "carrier_handoff_not_before_purchase": {
         "severity": "warn",
         "rows_flagged": 166
+      },
+      "delivered_orders_have_delivery_date": {
+        "severity": "warn",
+        "rows_flagged": 8
       },
       "undelivered_orders_have_no_delivery_date": {
         "severity": "warn",
@@ -99,6 +99,31 @@
       "4-7 days late": 1802,
       "8-14 days late": 1478,
       "15+ days late": 1384
+    },
+    "monthly_late_rate": {
+      "months_compared": 19,
+      "min_delivered_orders_per_month": 1000,
+      "median_monthly_late_rate": 0.045,
+      "worst_months": [
+        {
+          "month": "2018-03",
+          "late_rate": 0.1896,
+          "late_orders": 1328,
+          "delivered_orders": 7003
+        },
+        {
+          "month": "2018-02",
+          "late_rate": 0.1413,
+          "late_orders": 926,
+          "delivered_orders": 6555
+        },
+        {
+          "month": "2017-11",
+          "late_rate": 0.124,
+          "late_orders": 904,
+          "delivered_orders": 7288
+        }
+      ]
     }
   },
   "reviews": {
@@ -921,8 +946,8 @@
     ]
   },
   "pipeline": {
-    "runtime_seconds": 50.8,
-    "finished_at": "2026-12-18T15:12:11+00:00",
+    "runtime_seconds": 48.9,
+    "finished_at": "2026-12-18T15:33:40+00:00",
     "success": true,
     "note": "End-to-end time of `python run_pipeline.py` on the author's laptop (ingestion + dbt build with tests + analysis + export)."
   }

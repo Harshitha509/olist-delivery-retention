@@ -139,6 +139,31 @@ def delivery_summary(con) -> dict:
         "late_orders": late,
         "late_rate": rounded(late / delivered),
         "orders_by_delay_bucket": {b["delay_bucket"]: b["delivered_orders"] for b in buckets},
+        "monthly_late_rate": monthly_late_rate_summary(con),
+    }
+
+
+def monthly_late_rate_summary(con, min_delivered: int = 1000) -> dict:
+    """Is lateness steady or does it come in spikes? Median month vs the worst months."""
+    months = query_dicts(con, f"""
+        select strftime(purchase_month, '%Y-%m') as month, delivered_orders, late_orders, late_rate
+        from marts.mart_monthly_delivery
+        where delivered_orders >= {min_delivered}
+        order by late_rate desc
+    """)
+    rates = sorted(m["late_rate"] for m in months)
+    middle = len(rates) // 2
+    median = rates[middle] if len(rates) % 2 else (rates[middle - 1] + rates[middle]) / 2
+    return {
+        "months_compared": len(months),
+        "min_delivered_orders_per_month": min_delivered,
+        "median_monthly_late_rate": rounded(median),
+        "worst_months": [{
+            "month": m["month"],
+            "late_rate": rounded(m["late_rate"]),
+            "late_orders": int(m["late_orders"]),
+            "delivered_orders": int(m["delivered_orders"]),
+        } for m in months[:3]],
     }
 
 
