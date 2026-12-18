@@ -1,0 +1,407 @@
+version: 2
+
+# Marts: the tables people (and the dashboard) query. Materialised as tables.
+#
+# Key definitions used across marts:
+# - Late: delivered after the promised date (delay_days > 0, calendar days).
+# - Delivered: status 'delivered' AND a recorded delivery date.
+# - Customer: customer_unique_id (customer_id changes on every order).
+# - Valid purchase: order not canceled or unavailable.
+# - Repeat purchase: a valid order on a later calendar day than the first
+#   order, on or before the analysis end date (var analysis_end_date,
+#   2018-08-31). Same-day second orders are split baskets, not returns.
+
+models:
+  # ------------------------------------------------------------------ facts
+  - name: fct_orders
+    description: >
+      The central fact table. Grain: one row per order — all 99,441 orders,
+      every status. Combines order status and timestamps, the real customer,
+      delivery delay, value, payment and the (de-duplicated) review.
+      Filter on `is_delivered` for delay analysis and on `is_valid_purchase`
+      for revenue and retention.
+    data_tests:
+      - dbt_utils.equal_rowcount:
+          arguments:
+            compare_model: ref('stg_orders')
+      - dbt_utils.expression_is_true:
+          name: late_flag_matches_delay
+          arguments:
+            expression: "is_late = (delay_days > 0)"
+          config:
+            where: "is_delivered"
+    columns:
+      - name: order_id
+        description: Primary key.
+        data_tests: [unique, not_null]
+      - name: customer_id
+        description: Order-level customer key from the source (one per order).
+        data_tests: [unique, not_null]
+      - name: customer_unique_id
+        description: The real customer. Foreign key to dim_customers.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customers')
+                field: customer_unique_id
+      - name: primary_seller_id
+        description: Seller with the highest item value in the order. Null for orders without items.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_sellers')
+                field: seller_id
+      - name: order_status
+        description: Source order status.
+      - name: is_valid_purchase
+        description: False for canceled and unavailable orders.
+        data_tests: [not_null]
+      - name: customer_order_number
+        description: 1 = this customer's first order, 2 = second, ...
+      - name: is_first_order
+        description: True if this is the customer's first order.
+      - name: customer_state
+        description: Two-letter state the order was shipped to.
+      - name: customer_city
+        description: City the order was shipped to.
+      - name: primary_product_category
+        description: English category of the most expensive item in the order.
+      - name: primary_payment_type
+        description: Payment method with the largest amount.
+      - name: purchased_at
+        description: Purchase timestamp.
+      - name: purchase_month
+        description: First day of the purchase month. Used for trends and cohorts.
+      - name: is_in_analysis_window
+        description: True if purchased on or before analysis_end_date (2018-08-31). Orders after that are a 20-order tail.
+      - name: approved_at
+        description: Payment approval timestamp.
+      - name: delivered_to_carrier_at
+        description: Seller-to-carrier hand-off timestamp.
+      - name: delivered_to_customer_at
+        description: Delivery timestamp.
+      - name: estimated_delivery_date
+        description: Promised delivery date shown to the customer.
+      - name: is_delivered
+        description: Status 'delivered' with a delivery date. Only these orders have delay values.
+        data_tests: [not_null]
+      - name: delivery_days
+        description: Calendar days from purchase to delivery.
+      - name: delay_days
+        description: Delivery date minus promised date in calendar days. Positive = late.
+      - name: is_late
+        description: True when delivered after the promised date.
+      - name: delay_bucket
+        description: "early, on time, 1-3 days late, 4-7 days late, 8-14 days late, 15+ days late."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["early", "on time", "1-3 days late", "4-7 days late", "8-14 days late", "15+ days late"]
+      - name: delay_bucket_order
+        description: Sort key for delay_bucket (1–6).
+      - name: item_count
+        description: Number of items (0 for orders without items).
+      - name: seller_count
+        description: Number of distinct sellers (0 for orders without items).
+      - name: items_value
+        description: Item prices in BRL, excluding freight. Null for orders without items.
+      - name: freight_value
+        description: Freight in BRL.
+      - name: order_value
+        description: items_value + freight_value in BRL. The order value used for revenue estimates.
+      - name: payment_total
+        description: What the customer paid across all payment methods, BRL.
+      - name: review_id
+        description: The review kept for this order (see int_order_reviews).
+      - name: review_score
+        description: Star rating 1–5. Null if the order has no review.
+      - name: has_review
+        description: True if the order has a review.
+      - name: review_has_comment
+        description: True if the review includes a written comment.
+
+  # ------------------------------------------------------------- dimensions
+  - name: dim_customers
+    description: >
+      One row per real customer (customer_unique_id), 96,096 customers.
+      Describes the first order (status, delay, review, value), lifetime
+      totals, and repeat behaviour. `has_repeat_purchase` follows the repeat
+      definition at the top of this file. `has_full_180d_window` marks
+      customers whose first order was at least 180 days before the analysis
+      end date, so 180-day repeat rates compare customers fairly.
+    columns:
+      - name: customer_unique_id
+        description: Primary key.
+        data_tests: [unique, not_null]
+      - name: customer_state
+        description: State of the first order's delivery address.
+      - name: customer_city
+        description: City of the first order's delivery address.
+      - name: first_order_id
+        description: The customer's first order. Foreign key to fct_orders.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fct_orders')
+                field: order_id
+      - name: first_purchased_at
+        description: When the first order was placed.
+      - name: first_purchase_month
+        description: Month of the first order.
+      - name: first_order_status
+        description: Status of the first order.
+      - name: first_order_is_delivered
+        description: True if the first order was delivered with a date, i.e. its lateness is known.
+      - name: first_order_delay_days
+        description: Delay of the first order in days.
+      - name: first_order_delay_bucket
+        description: Delay bucket of the first order.
+      - name: first_order_delay_bucket_order
+        description: Sort key for first_order_delay_bucket.
+      - name: first_order_is_late
+        description: True if the first order arrived after the promised date.
+      - name: first_order_review_score
+        description: Review score given to the first order.
+      - name: first_order_value
+        description: Value of the first order (items + freight), BRL.
+      - name: total_orders
+        description: All orders, any status.
+      - name: valid_orders
+        description: Orders that are valid purchases.
+      - name: lifetime_value
+        description: Sum of order_value over valid purchases, BRL.
+      - name: has_repeat_purchase
+        description: True if the customer made a repeat purchase (see definition above).
+        data_tests: [not_null]
+      - name: second_purchase_at
+        description: Timestamp of the first repeat purchase.
+      - name: days_to_repeat
+        description: Days from first order to first repeat purchase.
+      - name: days_observed
+        description: Days from first order to the analysis end date. Negative for the 20-order tail after it.
+      - name: has_full_180d_window
+        description: True if days_observed >= 180.
+      - name: repeated_within_180d
+        description: True if the first repeat purchase came within 180 days of the first order.
+
+  - name: dim_sellers
+    description: >
+      One row per seller (all 3,095), with location and sales volume. Order
+      counts are (order, seller) pairs. Delay metrics are in
+      mart_seller_delays.
+    columns:
+      - name: seller_id
+        description: Primary key.
+        data_tests: [unique, not_null]
+      - name: seller_city
+        description: Seller city.
+      - name: seller_state
+        description: Seller state.
+      - name: orders
+        description: Orders containing at least one item from this seller.
+      - name: delivered_orders
+        description: Of those, how many were delivered.
+      - name: items_sold
+        description: Total items sold.
+      - name: items_revenue
+        description: Total item value in BRL, excluding freight.
+      - name: first_order_at
+        description: First order containing this seller's items.
+      - name: last_order_at
+        description: Most recent order containing this seller's items.
+
+  # ---------------------------------------------------------- analysis marts
+  - name: mart_delay_vs_review
+    description: >
+      One row per delay bucket (6 rows). How review scores change as
+      deliveries get later. Delivered orders only; review metrics use the
+      orders that have a review.
+    data_tests:
+      - dbt_utils.expression_is_true:
+          name: delay_review_counts_consistent
+          arguments:
+            expression: "reviewed_orders <= delivered_orders and avg_review_score between 1 and 5"
+    columns:
+      - name: delay_bucket
+        description: Delay bucket.
+        data_tests: [unique, not_null]
+      - name: delay_bucket_order
+        description: Sort key (1 = early ... 6 = 15+ days late).
+      - name: is_late
+        description: True for the four late buckets.
+      - name: delivered_orders
+        description: Delivered orders in the bucket.
+      - name: reviewed_orders
+        description: Of those, orders with a review.
+      - name: avg_review_score
+        description: Mean star rating (1–5).
+      - name: share_1_star
+        description: Share of reviewed orders rated 1 star (0–1).
+      - name: share_5_star
+        description: Share of reviewed orders rated 5 stars (0–1).
+      - name: avg_delivery_days
+        description: Mean days from purchase to delivery.
+      - name: avg_delay_days
+        description: Mean delay in days (negative = early).
+
+  - name: mart_customer_repeat
+    description: >
+      One row per delay bucket of the customer's first order (6 rows). Tests
+      whether a late first delivery makes customers less likely to buy again.
+      Only customers whose first order was delivered. Two measures:
+      `repeat_rate` (any repeat up to the analysis end; earlier customers had
+      more time) and `repeat_rate_180d` (repeat within 180 days, among
+      customers observed for at least 180 days — the fair comparison). Sum
+      the count columns across buckets to compare late vs not late; always
+      read rates alongside the counts, since repeat customers are few.
+    data_tests:
+      - dbt_utils.expression_is_true:
+          name: repeat_counts_consistent
+          arguments:
+            expression: "repeat_customers <= customers and repeat_180d_customers <= customers_with_180d_window"
+    columns:
+      - name: delay_bucket
+        description: Delay bucket of the first order.
+        data_tests: [unique, not_null]
+      - name: delay_bucket_order
+        description: Sort key.
+      - name: is_late
+        description: True for the four late buckets.
+      - name: customers
+        description: Customers whose first order fell in this bucket.
+      - name: repeat_customers
+        description: Of those, how many made a repeat purchase.
+      - name: repeat_rate
+        description: repeat_customers / customers.
+      - name: customers_with_180d_window
+        description: Customers observed for at least 180 days after their first order.
+      - name: repeat_180d_customers
+        description: Of those, how many repeated within 180 days.
+      - name: repeat_rate_180d
+        description: repeat_180d_customers / customers_with_180d_window.
+      - name: avg_first_order_review_score
+        description: Mean review score on the first order.
+      - name: avg_first_order_value
+        description: Mean first-order value, BRL.
+
+  - name: mart_seller_delays
+    description: >
+      One row per seller with at least one delivered order. Counts are
+      (order, seller) pairs, so a late multi-seller order counts as late for
+      each of its sellers. Sellers are ranked by number of late orders.
+      `share_of_all_late_orders` vs `share_of_all_delivered_orders` shows
+      whether a seller is late more than its size would predict.
+    data_tests:
+      - dbt_utils.expression_is_true:
+          name: seller_delay_metrics_consistent
+          arguments:
+            expression: "late_orders <= delivered_orders and cumulative_share_of_late_orders between 0 and 1"
+    columns:
+      - name: seller_id
+        description: Primary key. Foreign key to dim_sellers.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_sellers')
+                field: seller_id
+      - name: seller_state
+        description: Seller state.
+      - name: seller_city
+        description: Seller city.
+      - name: delivered_orders
+        description: Delivered (order, seller) pairs.
+      - name: late_orders
+        description: Of those, how many were late.
+      - name: late_rate
+        description: late_orders / delivered_orders.
+      - name: avg_days_late_when_late
+        description: Mean delay of this seller's late orders.
+      - name: avg_delivery_days
+        description: Mean days from purchase to delivery.
+      - name: avg_review_score
+        description: Mean review score on this seller's orders.
+      - name: late_orders_rank
+        description: 1 = seller with the most late orders (ties broken by volume, then seller_id).
+        data_tests: [unique]
+      - name: is_top_10pct_by_late_orders
+        description: True for the top 10% of sellers by late orders (rounded up).
+      - name: share_of_all_late_orders
+        description: This seller's late orders / all late (order, seller) pairs.
+      - name: share_of_all_delivered_orders
+        description: This seller's delivered orders / all delivered (order, seller) pairs.
+      - name: cumulative_share_of_late_orders
+        description: Running share of late orders from rank 1 down to this seller.
+
+  - name: mart_state_delays
+    description: >
+      One row per (state_role, state). Late rate by Brazilian state from the
+      destination side ('customer', order level) and the origin side
+      ('seller', (order, seller) level). Small states have few orders —
+      read delivered_orders before comparing rates.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [state_role, state]
+    columns:
+      - name: state_role
+        description: "'customer' = destination state, 'seller' = origin state."
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [customer, seller]
+      - name: state
+        description: Two-letter state code.
+        data_tests: [not_null]
+      - name: delivered_orders
+        description: Delivered orders (or order-seller pairs for the seller side).
+      - name: late_orders
+        description: Of those, how many were late.
+      - name: late_rate
+        description: late_orders / delivered_orders.
+      - name: avg_delay_days
+        description: Mean delay in days (negative = early).
+      - name: avg_delivery_days
+        description: Mean days from purchase to delivery.
+      - name: avg_review_score
+        description: Mean review score.
+
+  - name: mart_monthly_cohorts
+    description: >
+      Retention triangle. Grain: one row per (cohort_month, months_since_first).
+      A customer's cohort is the month of their first valid purchase; they
+      are active in a later month if they made a valid purchase in it.
+      Month 0 is 100% by definition; months with no activity are 0, so the
+      heatmap has no gaps. Covers purchases up to the analysis end date.
+      2016 cohorts are tiny (Olist was just starting) — read cohort_size.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [cohort_month, months_since_first]
+      - dbt_utils.expression_is_true:
+          name: cohort_month_zero_is_full_cohort
+          arguments:
+            expression: "active_customers = cohort_size"
+          config:
+            where: "months_since_first = 0"
+      - dbt_utils.expression_is_true:
+          name: cohort_retention_in_range
+          arguments:
+            expression: "active_customers <= cohort_size and retention_rate between 0 and 1"
+    columns:
+      - name: cohort_month
+        description: Month of the customer's first valid purchase.
+        data_tests: [not_null]
+      - name: months_since_first
+        description: Months after the cohort month (0 = the first-purchase month).
+        data_tests: [not_null]
+      - name: cohort_size
+        description: Customers in the cohort.
+      - name: active_customers
+        description: Cohort customers with a valid purchase in this month.
+      - name: retention_rate
+        description: active_customers / cohort_size (0–1).
